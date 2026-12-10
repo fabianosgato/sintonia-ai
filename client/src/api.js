@@ -1,4 +1,7 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// Em desenvolvimento (Vite), usa URLs relativas para passar pelo proxy /api -> localhost:3001
+// Em produção, usa VITE_API_URL configurado
+const isDev = import.meta.env.DEV;
+const API_BASE = isDev ? '' : (import.meta.env.VITE_API_URL || '');
 
 class ApiClient {
   constructor() {
@@ -30,17 +33,25 @@ class ApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const url = `${API_BASE}${endpoint}`;
+    console.log('[API] Request:', options.method || 'GET', url, '| Token:', token ? 'SIM' : 'NÃO');
+    console.log('[API] Headers:', JSON.stringify(headers, null, 2));
+
+    const response = await fetch(url, {
       ...options,
       headers,
     });
 
+    console.log('[API] Response:', response.status, response.statusText, '| URL:', response.url);
+
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      console.error('[API] Error response:', data);
       throw new Error(data.error || `HTTP ${response.status}`);
     }
 
+    console.log('[API] Success data:', data);
     return data;
   }
 

@@ -29,8 +29,15 @@ export function ChatLayout() {
 
   const handleNewChat = async () => {
     try {
-      const { session } = await api.createSession();
-      setSessions(prev => [{ id: session.id, title: 'Nova conversa', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...prev]);
+      // Backend returns ChatSessionResponse directly: { id, title, created_at, updated_at, last_message }
+      const session = await api.createSession();
+      setSessions(prev => [{ 
+        id: session.id, 
+        title: session.title || 'Nova conversa', 
+        createdAt: session.created_at || new Date().toISOString(), 
+        updatedAt: session.updated_at || new Date().toISOString(),
+        lastMessage: session.last_message
+      }, ...prev]);
       navigate(`/chat/${session.id}`);
       setMobileSidebarOpen(false);
     } catch (err) {

@@ -9,21 +9,32 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     const token = localStorage.getItem('token');
-    console.log('[Auth] refreshUser - token encontrado:', token ? 'SIM' : 'NÃO');
+    console.log('[Auth] refreshUser - token encontrado:', token ? 'SIM' : 'NÃO', '| token preview:', token ? token.substring(0, 20) + '...' : 'null');
     
     if (!token) {
+      console.log('[Auth] Sem token, definindo user=null');
       setUser(null);
       setLoading(false);
       return;
     }
     try {
-      const { user: userData } = await api.me();
-      console.log('[Auth] Usuário autenticado:', userData);
+      console.log('[Auth] Chamando api.me()...');
+      const userData = await api.me();  // /api/auth/me retorna o user diretamente, não { user: ... }
+      console.log('[Auth] Usuário autenticado com sucesso:', userData);
       setUser(userData);
     } catch (error) {
-      console.error('[Auth] refreshUser falhou:', error);
-      localStorage.removeItem('token');
-      setUser(null);
+      console.error('[Auth] Erro no refreshUser:', error.message);
+      // Não desloga automaticamente em erros de rede/servidor - pode ser temporário
+      // Só remove token se for erro 401 (não autorizado)
+      const isAuthError = error.message?.includes('401') || error.message?.includes('Credenciais inválidas');
+      if (isAuthError) {
+        console.log('[Auth] Token inválido (401), removendo do localStorage');
+        localStorage.removeItem('token');
+        setUser(null);
+      } else {
+        console.warn('[Auth] refreshUser falhou (mantendo token):', error.message);
+        // Mantém o token e user anterior se houver, só marca loading=false
+      }
     } finally {
       setLoading(false);
     }
@@ -40,7 +51,7 @@ export function AuthProvider({ children }) {
     console.log('[Auth] Login resposta - token:', token ? 'SIM' : 'NÃO', '| user:', userData);
     api.setToken(token);
     setUser(userData);
-    console.log('[Auth] Token salvo no localStorage:', localStorage.getItem('token') ? 'SIM' : 'NÃO');
+    console.log('[Auth] Token salvo no localStorage:', localStorage.getItem('token') ? 'SIM' : 'NÃO', '| preview:', token ? token.substring(0, 20) + '...' : 'null');
     return userData;
   };
 

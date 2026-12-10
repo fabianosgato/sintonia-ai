@@ -75,6 +75,7 @@ export function ChatView() {
     if (sessionId) formData.append('sessionId', sessionId);
 
     try {
+      // Backend returns: { success, file_name, mime_type, size, extracted_chars, session_id, message: { id, session_id, role, content, created_at } }
       const res = await api.uploadFile(formData);
       stopThinkingAnimation();
 
@@ -88,18 +89,18 @@ export function ChatView() {
       setMessages(prev => [...prev, userMsg]);
 
       // Add assistant response
-      if (res.result?.message) {
+      if (res.message) {
         setMessages(prev => [...prev, {
-          id: res.result.messageId || `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: res.result.message.content || JSON.stringify(res.result.message),
-          createdAt: new Date().toISOString(),
+          id: res.message.id || `assistant-${Date.now()}`,
+          role: res.message.role || 'assistant',
+          content: res.message.content || '',
+          createdAt: res.message.created_at || new Date().toISOString(),
         }]);
       }
 
       // If session was created, update URL
-      if (!sessionId && res.sessionId) {
-        navigate(`/chat/${res.sessionId}`, { replace: true });
+      if (!sessionId && res.session_id) {
+        navigate(`/chat/${res.session_id}`, { replace: true });
       }
     } catch (err) {
       stopThinkingAnimation();
@@ -131,19 +132,23 @@ export function ChatView() {
     setMessages(prev => [...prev, tempUserMsg]);
 
     try {
-      const { sessionId: newSessionId, result } = await api.sendMessage(content, sessionId);
+      // Backend returns: { session_id, message: { id, session_id, role, content, created_at } }
+      const response = await api.sendMessage(content, sessionId);
       stopThinkingAnimation();
 
-      // Replace temp message with real one (keep same content)
-      setMessages(prev => prev.map(m => m.id === tempUserMsg.id ? { ...m, id: result.messageId || m.id } : m));
+      const newSessionId = response.session_id;
+      const assistantMsg = response.message;
+
+      // Replace temp message with real one (keep same content, but now we have the real message)
+      setMessages(prev => prev.map(m => m.id === tempUserMsg.id ? { ...m } : m));
 
       // Add assistant response
-      if (result.message) {
+      if (assistantMsg) {
         setMessages(prev => [...prev, {
-          id: result.messageId || `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: result.message.content || JSON.stringify(result.message),
-          createdAt: new Date().toISOString(),
+          id: assistantMsg.id || `assistant-${Date.now()}`,
+          role: assistantMsg.role || 'assistant',
+          content: assistantMsg.content || '',
+          createdAt: assistantMsg.created_at || new Date().toISOString(),
         }]);
       }
 
@@ -475,7 +480,7 @@ export function ChatView() {
         </div>
       </form>
 
-      <style jsx>{`
+      <style>{`
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(10px); }
           to { opacity: 1; transform: translateY(0); }
