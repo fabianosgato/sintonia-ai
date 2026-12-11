@@ -2,11 +2,26 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../authContext';
+import { useChatSession } from '../hooks/useChatSession';
+import { MarkdownMessage } from './MarkdownMessage';
 
 export function ChatView() {
-  const { sessionId } = useParams();
+  const { sessionId: urlSessionId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { sessionId, setSessionId, clearSession } = useChatSession();
+  
+  // Usa sessionId do hook (localStorage) como fallback, prioriza URL
+  const activeSessionId = urlSessionId || sessionId;
+
+  // Sincronizar localStorage quando URL mudar (navegou para outra conversa)
+  useEffect(() => {
+    if (urlSessionId && urlSessionId !== sessionId) {
+      console.log('[ChatView] URL mudou, sincronizando localStorage:', urlSessionId);
+      setSessionId(urlSessionId);
+    }
+  }, [urlSessionId, sessionId, setSessionId]);
+  
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -14,6 +29,8 @@ export function ChatView() {
   const [thinking, setThinking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
+  const [recognition, setRecognition] = useState(null);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const thinkingIntervalRef = useRef(null);
@@ -28,10 +45,10 @@ export function ChatView() {
   }, [messages, scrollToBottom]);
 
   const loadMessages = async () => {
-    if (!sessionId) return;
+    if (!activeSessionId) return;
     setLoading(true);
     try {
-      const { messages: msgs } = await api.getMessages(sessionId);
+      const { messages: msgs } = await api.getMessages(activeSessionId);
       setMessages(msgs || []);
     } catch (err) {
       setError(err.message);
@@ -41,10 +58,83 @@ export function ChatView() {
   };
 
   useEffect(() => {
-    if (sessionId) {
+    if (activeSessionId) {
       loadMessages();
     }
-  }, [sessionId]);
+  }, [activeSessionId]);
+
+  // Initialize Speech Recognition
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recognitionInstance = new SpeechRecognition();
+      recognitionInstance.lang = 'pt-BR';
+      recognitionInstance.continuous = false;
+      recognitionInstance.interimResults = true;
+      recognitionInstance.maxAlternatives = 1;
+
+      recognitionInstance.onresult = (event) => {
+        let finalTranscript = '';
+        let interimTranscript = '';
+        
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript;
+          } else {
+            interimTranscript += transcript;
+          }
+        }
+        
+        if (finalTranscript) {
+          setInput(prev => prev + (prev ? ' ' : '') + finalTranscript);
+        } else if (interimTranscript) {
+          // Show interim results in placeholder or as temporary text
+          setInput(prev => {
+            const baseText = prev.replace(/\s*\[ouvindo\.\.\.\]\s*$/, '');
+            return baseText + (baseText ? ' ' : '') + interimTranscript + ' [ouvindo...]';
+          });
+        }
+      };
+
+      recognitionInstance.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        setIsRecording(false);
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          setError('Erro no reconhecimento de voz: ' + event.error);
+        }
+      };
+
+      recognitionInstance.onend = () => {
+        setIsRecording(false);
+        // Clean up interim text
+        setInput(prev => prev.replace(/\s*\[ouvindo\.\.\.\]\s*$/, ''));
+      };
+
+      setRecognition(recognitionInstance);
+    }
+  }, []);
+
+  const toggleRecording = () => {
+    if (!recognition) {
+      setError('Reconhecimento de voz não suportado neste navegador. Use Chrome, Edge ou Safari.');
+      return;
+    }
+
+    if (isRecording) {
+      recognition.abort();
+      setIsRecording(false);
+    } else {
+      try {
+        setError('');
+        recognition.start();
+        setIsRecording(true);
+      } catch (err) {
+        console.error('Error starting recognition:', err);
+        setError('Não foi possível iniciar o microfone. Verifique as permissões.');
+      }
+    }
+  };
 
   const startThinkingAnimation = () => {
     setThinking(true);
@@ -72,7 +162,7 @@ export function ChatView() {
 
     const formData = new FormData();
     formData.append('file', file);
-    if (sessionId) formData.append('sessionId', sessionId);
+    if (activeSessionId) formData.append('sessionId', activeSessionId);
 
     try {
       // Backend returns: { success, file_name, mime_type, size, extracted_chars, session_id, message: { id, session_id, role, content, created_at } }
@@ -98,8 +188,13 @@ export function ChatView() {
         }]);
       }
 
+      // Persist new session_id if created
+      if (res.session_id) {
+        setSessionId(res.session_id);
+      }
+
       // If session was created, update URL
-      if (!sessionId && res.session_id) {
+      if (!urlSessionId && res.session_id) {
         navigate(`/chat/${res.session_id}`, { replace: true });
       }
     } catch (err) {
@@ -133,11 +228,22 @@ export function ChatView() {
 
     try {
       // Backend returns: { session_id, message: { id, session_id, role, content, created_at } }
-      const response = await api.sendMessage(content, sessionId);
+      console.log('[ChatView] Enviando mensagem com sessionId:', activeSessionId);
+      const response = await api.sendMessage(content, activeSessionId);
       stopThinkingAnimation();
 
+      console.log('[ChatView] Resposta do backend:', response);
       const newSessionId = response.session_id;
       const assistantMsg = response.message;
+
+      // DEBUG: Verificar se o session_id mudou
+      if (newSessionId && newSessionId !== activeSessionId) {
+        console.warn('[ChatView] ⚠️ SESSION_ID MUDOU!', {
+          enviado: activeSessionId,
+          recebido: newSessionId,
+          saoIguais: newSessionId === activeSessionId
+        });
+      }
 
       // Replace temp message with real one (keep same content, but now we have the real message)
       setMessages(prev => prev.map(m => m.id === tempUserMsg.id ? { ...m } : m));
@@ -152,8 +258,14 @@ export function ChatView() {
         }]);
       }
 
+      // Persist new session_id if created (only if different)
+      if (newSessionId && newSessionId !== activeSessionId) {
+        console.log('[ChatView] Atualizando sessionId no localStorage:', newSessionId);
+        setSessionId(newSessionId);
+      }
+
       // If session was created, update URL
-      if (!sessionId && newSessionId) {
+      if (!urlSessionId && newSessionId) {
         navigate(`/chat/${newSessionId}`, { replace: true });
       }
     } catch (err) {
@@ -169,10 +281,13 @@ export function ChatView() {
   useEffect(() => {
     return () => {
       if (thinkingIntervalRef.current) clearInterval(thinkingIntervalRef.current);
+      if (recognition) {
+        recognition.abort();
+      }
     };
-  }, []);
+  }, [recognition]);
 
-  if (!sessionId) {
+  if (!activeSessionId) {
     return (
       <div style={{
         flex: 1,
@@ -230,6 +345,7 @@ export function ChatView() {
             {messages.map(msg => (
               <div
                 key={msg.id}
+                className="message-bubble"
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
@@ -245,11 +361,14 @@ export function ChatView() {
                   background: msg.role === 'user' ? 'var(--accent)' : 'var(--bg-tertiary)',
                   color: msg.role === 'user' ? '#0d1117' : 'var(--text-primary)',
                   border: msg.role === 'assistant' ? '1px solid var(--border-color)' : 'none',
-                  whiteSpace: 'pre-wrap',
                   wordWrap: 'break-word',
                   lineHeight: 1.5,
                 }}>
-                  {msg.content}
+                  {msg.role === 'assistant' ? (
+                    <MarkdownMessage content={msg.content} />
+                  ) : (
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                  )}
                 </div>
                 <span style={{
                   fontSize: 10,
@@ -420,10 +539,53 @@ export function ChatView() {
             📎
           </button>
 
+          {/* Microphone Button */}
+          <button
+            type="button"
+            onClick={toggleRecording}
+            disabled={isProcessing || !recognition}
+            style={{
+              padding: '10px 12px',
+              background: isRecording ? 'var(--error)' : 'var(--bg-tertiary)',
+              border: isRecording ? '1px solid var(--error)' : '1px solid var(--border-color)',
+              borderRadius: 'var(--radius)',
+              color: isRecording ? 'white' : 'var(--text-secondary)',
+              cursor: isProcessing || !recognition ? 'not-allowed' : 'pointer',
+              opacity: isProcessing || !recognition ? 0.5 : 1,
+              transition: 'all 0.15s',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: 44,
+              height: 44,
+              boxShadow: isRecording ? '0 0 12px rgba(248, 81, 73, 0.5)' : 'none',
+            }}
+            title={recognition ? (isRecording ? 'Parar gravação (clique ou aguarde pausa)' : 'Iniciar ditado por voz') : 'Reconhecimento de voz não suportado'}
+          >
+            {isRecording ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="6" y="4" width="12" height="16" rx="2" />
+                <path d="M12 20v-4" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-6 0z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="22" />
+              </svg>
+            )}
+          </button>
+
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={thinking ? 'Aguardando resposta...' : uploading ? 'Processando arquivo...' : 'Digite sua mensagem...'}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !isProcessing) {
+                e.preventDefault();
+                handleSend(e);
+              }
+            }}
+            placeholder={thinking ? 'Aguardando resposta...' : uploading ? 'Processando arquivo...' : isRecording ? '🎙️ Ouvindo... fale agora' : 'Digite sua mensagem... (Ctrl+Enter para enviar, 🎤 para falar)'}
             rows={1}
             style={{
               flex: 1,

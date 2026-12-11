@@ -53,8 +53,8 @@ function AuthDebug() {
   return (
     <div style={{
       position: 'fixed',
-      bottom: 10,
-      right: 10,
+      bottom: 150,
+      left: 10,
       padding: '10px 15px',
       background: 'rgba(0,0,0,0.8)',
       color: '#0f0',
@@ -78,7 +78,6 @@ function AuthDebug() {
 export default function App() {
   return (
     <>
-      <AuthDebug />
       <Routes>
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
         <Route element={<PrivateRoute><ChatLayout /></PrivateRoute>}>

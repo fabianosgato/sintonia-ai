@@ -25,7 +25,7 @@ export function Layout() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <Link to="/chat" style={{ fontWeight: 700, fontSize: 18, color: 'var(--accent)', textDecoration: 'none' }}>
-            🤖 Chat Proxy
+            SintoniaAI
           </Link>
           <nav style={{ display: 'flex', gap: 8 }}>
             {navItems.map(item => (

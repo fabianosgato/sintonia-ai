@@ -59,6 +59,10 @@ export function AuthProvider({ children }) {
     console.log('[Auth] Logout');
     api.setToken(null);
     setUser(null);
+    // Limpar session_id do chat ao fazer logout
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('chat_session_id');
+    }
   };
 
   const register = async (userData) => {

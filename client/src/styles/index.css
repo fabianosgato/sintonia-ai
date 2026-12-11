@@ -138,3 +138,181 @@ label {
 .scrollable::-webkit-scrollbar-thumb:hover {
   background: var(--text-secondary);
 }
+
+/* ===== MARKDOWN STYLES ===== */
+
+/* Inline code */
+.message-bubble code:not(pre code) {
+  background: var(--bg-secondary);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  color: var(--accent);
+}
+
+/* Code blocks */
+.message-bubble pre {
+  margin: 0.5em 0 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  background: #1e1e1e !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.message-bubble pre code {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace !important;
+  font-size: 0.85em !important;
+  line-height: 1.6 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  color: inherit !important;
+}
+
+/* Syntax highlighting tokens (OneDark theme) */
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata { color: #5c6370; }
+
+.token.punctuation { color: #abb2bf; }
+
+.token.property,
+.token.tag,
+.token.boolean,
+.token.number,
+.token.constant,
+.token.symbol,
+.token.deleted { color: #e06c75; }
+
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin,
+.token.inserted { color: #98c379; }
+
+.token.operator,
+.token.entity,
+.token.url,
+.language-css .token.string,
+.style .token.string { color: #56b6c2; }
+
+.token.atrule,
+.token.attr-value,
+.token.keyword { color: #c678dd; }
+
+.token.function,
+.token.class-name { color: #e5c07b; }
+
+.token.regex,
+.token.important,
+.token.variable { color: #d19a66; }
+
+/* Tables */
+.message-bubble table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  margin: 0.5em 0;
+}
+
+.message-bubble th,
+.message-bubble td {
+  border: 1px solid var(--border-color) !important;
+  padding: 0.5em 0.75em !important;
+  text-align: left;
+}
+
+.message-bubble th {
+  background: var(--bg-tertiary) !important;
+  font-weight: 600;
+  color: var(--text-primary) !important;
+}
+
+.message-bubble td {
+  color: var(--text-primary) !important;
+}
+
+.message-bubble tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* Blockquote */
+.message-bubble blockquote {
+  border-left: 3px solid var(--accent) !important;
+  padding: 0.5em 1em !important;
+  margin: 0.5em 0 !important;
+  color: var(--text-secondary) !important;
+  font-style: italic;
+  background: rgba(88, 166, 255, 0.05) !important;
+  border-radius: 0 var(--radius) var(--radius) 0 !important;
+}
+
+/* Horizontal rule */
+.message-bubble hr {
+  border: none !important;
+  border-top: 1px solid var(--border-color) !important;
+  margin: 1em 0 !important;
+}
+
+/* Links */
+.message-bubble a {
+  color: var(--accent) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+}
+
+/* Images */
+.message-bubble img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  margin: 0.5em 0;
+}
+
+/* Task lists (GFM) */
+.message-bubble input[type="checkbox"] {
+  margin-right: 0.5em;
+  transform: scale(1.1);
+}
+
+/* Lists */
+.message-bubble ul,
+.message-bubble ol {
+  margin: 0.4em 0;
+  padding-left: 1.5em;
+}
+
+.message-bubble li {
+  margin: 0.2em 0;
+  line-height: 1.5;
+}
+
+/* Headings */
+.message-bubble h1,
+.message-bubble h2,
+.message-bubble h3 {
+  color: var(--text-primary) !important;
+  font-weight: 600;
+}
+
+.message-bubble h1 { font-size: 1.15em; margin: 0.6em 0 0.3em; }
+.message-bubble h2 { font-size: 1.05em; margin: 0.5em 0 0.25em; }
+.message-bubble h3 { font-size: 1em; margin: 0.4em 0 0.2em; }
+
+/* Paragraphs */
+.message-bubble p {
+  margin: 0.4em 0;
+  line-height: 1.6;
+}
+
+/* Strong/Em */
+.message-bubble strong { font-weight: 600; }
+.message-bubble em { font-style: italic; }
+.message-bubble del { text-decoration: line-through; opacity: 0.7; }
+
+/* Copy button for code blocks (optional enhancement) */
+.message-bubble pre {
+  position: relative;
+}

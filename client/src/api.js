@@ -96,6 +96,13 @@ class ApiClient {
     });
   }
 
+  changePassword(currentPassword, newPassword) {
+    return this.request('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+  }
+
   // Chat
   listSessions() {
     return this.request('/api/chat/sessions');
@@ -114,9 +121,10 @@ class ApiClient {
   }
 
   sendMessage(content, sessionId) {
+    // Backend espera session_id (snake_case)
     return this.request('/api/chat/chat', {
       method: 'POST',
-      body: JSON.stringify({ content, sessionId }),
+      body: JSON.stringify({ content, session_id: sessionId }),
     });
   }
 
