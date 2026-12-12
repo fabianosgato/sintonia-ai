@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../authContext';
 import { useChatSession } from '../hooks/useChatSession';
 import { MarkdownMessage } from './MarkdownMessage';
+import { AttachmentBubble } from './AttachmentBubble';
 
 export function ChatView() {
   const { sessionId: urlSessionId } = useParams();
@@ -31,10 +32,12 @@ export function ChatView() {
   const [error, setError] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [recognition, setRecognition] = useState(null);
+  const [dragActive, setDragActive] = useState(false);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const thinkingIntervalRef = useRef(null);
   const thinkingDots = useRef(0);
+  const [pendingAttachments, setPendingAttachments] = useState([]);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -152,8 +155,12 @@ export function ChatView() {
     }
   };
 
+  const handleFilesAttach = useCallback((files) => {
+    setPendingAttachments(prev => [...prev, ...files]);
+  }, []);
+
   const handleFileSelect = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0] || e.dataTransfer?.files?.[0];
     if (!file) return;
 
     setUploading(true);
@@ -162,7 +169,7 @@ export function ChatView() {
 
     const formData = new FormData();
     formData.append('file', file);
-    if (activeSessionId) formData.append('sessionId', activeSessionId);
+    if (activeSessionId) formData.append('session_id', activeSessionId);
 
     try {
       // Backend returns: { success, file_name, mime_type, size, extracted_chars, session_id, message: { id, session_id, role, content, created_at } }
@@ -202,10 +209,45 @@ export function ChatView() {
       setError(err.message);
     } finally {
       setUploading(false);
+      setDragActive(false);
       // Reset file input
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
+
+  // Drag and drop handlers
+  const handleDragEnter = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Only deactivate if leaving the drop zone entirely
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setDragActive(false);
+  }, []);
+
+  const handleDragOver = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  }, []);
+
+  const handleDrop = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+      // Create a mock event for handleFileSelect
+      const mockEvent = { target: { files: [files[0]] } };
+      handleFileSelect(mockEvent);
+    }
+  }, [handleFileSelect]);
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -227,10 +269,12 @@ export function ChatView() {
     setMessages(prev => [...prev, tempUserMsg]);
 
     try {
-      // Backend returns: { session_id, message: { id, session_id, role, content, created_at } }
+      // Backend returns: { session_id, message: { id, session_id, role, content, created_at, attachments } }
       console.log('[ChatView] Enviando mensagem com sessionId:', activeSessionId);
-      const response = await api.sendMessage(content, activeSessionId);
+      const response = await api.sendMessage(content, activeSessionId, pendingAttachments);
       stopThinkingAnimation();
+      // Clear pending attachments after sending
+      setPendingAttachments([]);
 
       console.log('[ChatView] Resposta do backend:', response);
       const newSessionId = response.session_id;
@@ -314,14 +358,45 @@ export function ChatView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* Messages Area */}
-      <div className="scrollable" style={{
-        flex: 1,
-        padding: 24,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 16,
-        overflowY: 'auto',
-      }}>
+      <div 
+        className="scrollable" 
+        style={{
+          flex: 1,
+          padding: 24,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          overflowY: 'auto',
+          background: dragActive ? 'rgba(88, 166, 255, 0.05)' : 'transparent',
+          border: dragActive ? '2px dashed var(--accent)' : 'none',
+          borderRadius: 'var(--radius)',
+          transition: 'all 0.2s ease',
+        }}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+      >
+        {dragActive && (
+          <div style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            textAlign: 'center',
+            pointerEvents: 'none',
+            zIndex: 10,
+            padding: '20px',
+            background: 'var(--bg-secondary)',
+            border: '2px dashed var(--accent)',
+            borderRadius: 'var(--radius)',
+            boxShadow: 'var(--shadow)',
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 8 }}>📁</div>
+            <p style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 16 }}>Solte o arquivo aqui</p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>PDF, DOCX, TXT, Imagens...</p>
+          </div>
+        )}
         {loading && messages.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 40 }}>Carregando...</div>
         ) : messages.length === 0 ? (
@@ -368,6 +443,13 @@ export function ChatView() {
                     <MarkdownMessage content={msg.content} />
                   ) : (
                     <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                  )}
+                  {msg.attachments && msg.attachments.length > 0 && (
+                    <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {msg.attachments.map(att => (
+                        <AttachmentBubble key={att.id} attachment={att} showActions={msg.role === 'user'} />
+                      ))}
+                    </div>
                   )}
                 </div>
                 <span style={{

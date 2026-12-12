@@ -1,10 +1,6 @@
 # Dependencies
 node_modules/
-**/node_modules/
-**/venv/
-**/.venv/
 venv/
-.env
 
 # Build outputs
 dist/
